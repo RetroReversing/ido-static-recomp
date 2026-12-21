@@ -1131,12 +1131,27 @@ int wrapper_umask(int mode) {
     return umask(mode);
 }
 
+static uint32_t cvt_result(uint8_t* mem, const char* res, int decpt, int sign, uint32_t decpt_addr, uint32_t sign_addr) {
+    static uint32_t buf_addr;
+    size_t len = strlen(res) + 1;
+    if (!buf_addr) buf_addr = wrapper_malloc(mem, 512);
+    if (len > 512) len = 512;
+    for (size_t i = 0; i < len; i++) MEM_S8(buf_addr + i) = i + 1 == len ? 0 : res[i];
+    MEM_S32(decpt_addr) = decpt;
+    MEM_S32(sign_addr) = sign;
+    return buf_addr;
+}
+
 uint32_t wrapper_ecvt(uint8_t* mem, double number, int ndigits, uint32_t decpt_addr, uint32_t sign_addr) {
-    assert(0);
+    int decpt, sign;
+    char* res = ecvt(number, ndigits, &decpt, &sign);
+    return cvt_result(mem, res, decpt, sign, decpt_addr, sign_addr);
 }
 
 uint32_t wrapper_fcvt(uint8_t* mem, double number, int ndigits, uint32_t decpt_addr, uint32_t sign_addr) {
-    assert(0);
+    int decpt, sign;
+    char* res = fcvt(number, ndigits, &decpt, &sign);
+    return cvt_result(mem, res, decpt, sign, decpt_addr, sign_addr);
 }
 
 double wrapper_sqrt(double v) {
