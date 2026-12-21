@@ -149,6 +149,16 @@ static uint32_t cur_sbrk;
 static uint32_t bufendtab[NFILE]; // this version contains the size and not the end ptr
 static uint32_t custom_libc_data_addr;
 
+// Undef to avoid getting redefined macros warnings
+#undef _U
+#undef _L
+#undef _N
+#undef _S
+#undef _P
+#undef _C
+#undef _B
+#undef _X
+
 #define _U 01   /* Upper case */
 #define _L 02   /* Lower case */
 #define _N 04   /* Numeral (digit) */
@@ -3053,7 +3063,11 @@ uint32_t wrapper_regex(uint8_t* mem, uint32_t re_addr, uint32_t subject_addr, ui
 void wrapper___assert(uint8_t* mem, uint32_t assertion_addr, uint32_t file_addr, int line) {
     STRING(assertion)
     STRING(file)
+    #if defined(__MSYS__)
+    __assert(assertion, line, file);
+    #else
     __assert(assertion, file, line);
+    #endif
 }
 
 // https://linux.die.net/man/3/twalk
