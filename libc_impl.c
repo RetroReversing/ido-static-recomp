@@ -1152,16 +1152,57 @@ static uint32_t cvt_result(uint8_t* mem, const char* res, int decpt, int sign, u
     return buf_addr;
 }
 
+// ecvt/fcvt with snprintf, the same on every host (MSYS2 declares neither): ndigits significant digits (ecvt) or
+// ndigits after the point (fcvt), the decimal point's position and the sign, as glibc and macOS give them.
 uint32_t wrapper_ecvt(uint8_t* mem, double number, int ndigits, uint32_t decpt_addr, uint32_t sign_addr) {
-    int decpt, sign;
-    char* res = ecvt(number, ndigits, &decpt, &sign);
-    return cvt_result(mem, res, decpt, sign, decpt_addr, sign_addr);
+    char buf[400];
+    char digits[400];
+    int decpt = 1;
+    int n = ndigits < 1 ? 1 : (ndigits > 300 ? 300 : ndigits);
+    if (number == 0.0) {
+        memset(digits, '0', n);
+        digits[n] = '\0';
+    } else {
+        int exp;
+        int len = 0;
+        snprintf(buf, sizeof(buf), "%.*e", n - 1, fabs(number));
+        for (const char* c = buf; *c != 'e' && *c != '\0'; c++) {
+            if (*c != '.') digits[len++] = *c;
+        }
+        digits[len] = '\0';
+        exp = atoi(strchr(buf, 'e') + 1);
+        decpt = exp + 1;
+    }
+    return cvt_result(mem, digits, decpt, signbit(number) ? 1 : 0, decpt_addr, sign_addr);
 }
 
 uint32_t wrapper_fcvt(uint8_t* mem, double number, int ndigits, uint32_t decpt_addr, uint32_t sign_addr) {
-    int decpt, sign;
-    char* res = fcvt(number, ndigits, &decpt, &sign);
-    return cvt_result(mem, res, decpt, sign, decpt_addr, sign_addr);
+    char buf[400];
+    char digits[400];
+    int n = ndigits < 0 ? 0 : (ndigits > 60 ? 60 : ndigits);
+    int len = 0;
+    int intlen = 0;
+    int start = 0;
+    if (number == 0.0) {
+        memset(digits, '0', n);
+        digits[n] = '\0';
+        return cvt_result(mem, digits, 0, signbit(number) ? 1 : 0, decpt_addr, sign_addr);
+    }
+    if (fabs(number) >= 1e300) {
+        return wrapper_ecvt(mem, number, 17, decpt_addr, sign_addr);
+    }
+    snprintf(buf, sizeof(buf), "%.*f", n, fabs(number));
+    for (const char* c = buf; *c != '\0' && len < (int)sizeof(digits) - 1; c++) {
+        if (*c == '.') {
+            intlen = len;
+            continue;
+        }
+        digits[len++] = *c;
+    }
+    digits[len] = '\0';
+    if (strchr(buf, '.') == NULL) intlen = len;
+    while (digits[start] == '0' && start < len) start++;
+    return cvt_result(mem, digits + start, intlen - start, signbit(number) ? 1 : 0, decpt_addr, sign_addr);
 }
 
 double wrapper_sqrt(double v) {
